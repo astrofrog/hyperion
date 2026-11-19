@@ -418,6 +418,35 @@ contains
 
   end subroutine dust_sample_b_nu
 
+  subroutine interp_scattering_matrix(d,mu,nu,P1,P2,P3,P4)
+    ! Bilinear interpolation of the four scattering matrix elements at
+    ! (mu, nu). This is equivalent to calling interp2d for each element, but
+    ! only searches for the position in the mu and nu arrays once.
+    implicit none
+    type(dust),intent(in) :: d
+    real(dp),intent(in)   :: mu,nu
+    real(dp),intent(out)  :: P1,P2,P3,P4
+    real(dp) :: norm
+    integer :: i1,i2,j1,j2
+    i1 = locate(d%mu,mu) ; i2 = i1 + 1
+    j1 = locate(d%nu,nu) ; j2 = j1 + 1
+    if(i1==-1 .or. j1==-1) call error("interp_scattering_matrix","interpolation out of bounds")
+    norm = 1._dp / (d%mu(i2) - d%mu(i1)) / (d%nu(j2) - d%nu(j1))
+    P1 = interp(d%P1)
+    P2 = interp(d%P2)
+    P3 = interp(d%P3)
+    P4 = interp(d%P4)
+  contains
+    real(dp) function interp(array)
+      ! The order of operations here matches that in interp2d
+      real(dp),intent(in) :: array(:,:)
+      interp = array(i1,j1) * (d%mu(i2)-mu) * (d%nu(j2)-nu) * norm &
+           & + array(i2,j1) * (mu-d%mu(i1)) * (d%nu(j2)-nu) * norm &
+           & + array(i1,j2) * (d%mu(i2)-mu) * (nu-d%nu(j1)) * norm &
+           & + array(i2,j2) * (mu-d%mu(i1)) * (nu-d%nu(j1)) * norm
+    end function interp
+  end subroutine interp_scattering_matrix
+
   subroutine dust_scatter_peeloff(d,nu,a,s,a_req)
     implicit none
     type(dust),intent(in)          :: d
@@ -434,10 +463,7 @@ contains
        s%u = 0.
        s%v = 0.
     else
-       P1 = interp2d(d%mu,d%nu,d%P1,a_scat%cost,nu)
-       P2 = interp2d(d%mu,d%nu,d%P2,a_scat%cost,nu)
-       P3 = interp2d(d%mu,d%nu,d%P3,a_scat%cost,nu)
-       P4 = interp2d(d%mu,d%nu,d%P4,a_scat%cost,nu)
+       call interp_scattering_matrix(d,a_scat%cost,nu,P1,P2,P3,P4)
        call scatter_stokes(s,a,a_scat,a_req,P1,P2,P3,P4)
     end if
     a = a_req
@@ -540,10 +566,7 @@ contains
        a_scat%cost = (xi - cdf1) / (cdf2 - cdf1) * (d%mu(imu+1) - d%mu(imu)) + d%mu(imu)
        a_scat%sint = sqrt(1._dp - a_scat%cost*a_scat%cost)
 
-       P1 = interp2d(d%mu,d%nu,d%P1,a_scat%cost,nu)
-       P2 = interp2d(d%mu,d%nu,d%P2,a_scat%cost,nu)
-       P3 = interp2d(d%mu,d%nu,d%P3,a_scat%cost,nu)
-       P4 = interp2d(d%mu,d%nu,d%P4,a_scat%cost,nu)
+       call interp_scattering_matrix(d,a_scat%cost,nu,P1,P2,P3,P4)
 
     end if
 
